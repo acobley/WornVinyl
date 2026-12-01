@@ -1,0 +1,59 @@
+# Builds and tests Worn Vinyl on macOS and Windows on every push, and keeps
+# the Windows plug-in as a downloadable artifact (Actions > the run >
+# Artifacts > WornVinyl-windows-vst3). See PORTING-NOTES.md, "Windows".
+#
+# The repository is public, so these runs cost nothing. Mac releases are NOT
+# made here: signing and notarisation stay on the Mac (installer/).
+name: Build
+
+on:
+  push:
+    branches: ['**']
+    tags-ignore: ['**']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            os: macos-latest
+            # One architecture: CI is a check, not a release. Universal
+            # builds (the default) come from installer/build-release.sh.
+            configure: -DCMAKE_BUILD_TYPE=Release -DPORT_UNIVERSAL=OFF
+          - name: Windows
+            os: windows-latest
+            configure: -A x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # The SDK clone (with submodules) is most of a cold configure. Keyed on
+      # the tag pinned in CMakeLists.txt, so a new pin fetches a new SDK.
+      - name: SDK tag
+        id: sdk
+        shell: bash
+        run: echo "tag=$(sed -n 's/^set(PORT_SDK_TAG "\([^"]*\)".*/\1/p' CMakeLists.txt)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: external/vst3sdk
+          key: vst3sdk-${{ steps.sdk.outputs.tag }}-${{ runner.os }}
+
+      - name: Configure
+        run: cmake -S . -B build ${{ matrix.configure }}
+      - name: Build
+        run: cmake --build build --config Release
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Upload Windows plug-in
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ github.event.repository.name }}-windows-vst3
+          path: build/VST3/Release/*.vst3
+          if-no-files-found: error

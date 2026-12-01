@@ -277,6 +277,13 @@ int main ()
 		       "under the AU wrapper the .component is what is named");
 		CHECK (bundlePath ("C:\\Program Files\\Common Files\\VST3\\x.dll") ==
 		           "C:\\Program Files\\Common Files\\VST3\\x.dll", "a path with no bundle is left whole");
+		// Windows: the DLL inside the bundle carries the bundle's own name.
+		const std::string win = "C:\\Program Files\\Common Files\\VST3\\WornVinyl.vst3";
+		CHECK (bundlePath (win + "\\Contents\\x86_64-win\\WornVinyl.vst3") == win,
+		       "on Windows the .vst3 folder is named, not the DLL inside it");
+		const auto winWrapped = wrapPath (win + "\\Contents\\x86_64-win\\WornVinyl.vst3", kAboutValueW, 3);
+		for (size_t i = 0; i + 1 < winWrapped.size (); ++i)
+			CHECK (winWrapped[i].back () == '\\', "a Windows path line breaks after a '\\'");
 		CHECK (rateText (44100) == "44.1 kHz" && rateText (48000) == "48 kHz" && rateText (88200) == "88.2 kHz",
 		       "sample rates written as kHz");
 

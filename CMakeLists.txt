@@ -22,6 +22,14 @@
 #
 # On macOS with the Xcode generator an Audio Unit (AUv2) wrapper is built
 # alongside the VST3. Turn it off with -DPORT_BUILD_AU=OFF.
+#
+# On Windows (VST3 only):
+#     setup-vs.bat
+#     cmake --build build --config Release
+# or let GitHub Actions build it - see .github/workflows/build.yml.
+#
+# Tests (no plug-in build needed, every platform):
+#     ctest --test-dir build -C Release --output-on-failure
 #-----------------------------------------------------------------------------
 
 cmake_minimum_required(VERSION 3.25.0)
@@ -326,11 +334,77 @@ else()
                    "the binary will carry absolute build paths")
 endif()
 
+#-----------------------------------------------------------------------------
+# WINDOWS
+#
+# Static C++ runtime (/MT). With the default /MD the plug-in needs the Visual
+# C++ Redistributable, and on a PC without it the host does not report an
+# error - the plug-in is simply missing from its list. SMTG_USE_STATIC_CRT is
+# the SDK's switch (it adds /MT to every target, the SDK's included);
+# CMAKE_MSVC_RUNTIME_LIBRARY says the same to CMake, so the two never disagree
+# and nothing links a mix of runtimes.
+#
+# No /arch:AVX2 or similar, deliberately: MSVC's default x64 baseline (SSE2)
+# runs on any 64-bit PC. A build with newer instruction sets crashes on an old
+# processor, and the test PC may well be one.
+#-----------------------------------------------------------------------------
+if(WIN32)
+    set(SMTG_USE_STATIC_CRT ON CACHE BOOL "" FORCE)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>" CACHE STRING "" FORCE)
+endif()
+
+#-----------------------------------------------------------------------------
+# TESTS - SDK-free, so CTest runs them on every platform (CI runs them on
+# both). The same three suites tools/run-tests.sh builds by hand; that script
+# also runs the version and installer checks, which are Mac-only.
+#
+# Created HERE, before the SDK is added, on purpose: smtg_enable_vst3_sdk()
+# below adds -ffast-math (Xcode) and /fp:fast (MSVC) to every target made
+# after it, and the tests check NaN/Inf and exact equalities that fast-math
+# is allowed to break. Built like run-tests.sh: plain C++17, optimised.
+#
+# Params needs SDK HEADERS only (no library): it is added once the SDK path
+# is known, which it is by now.
+#-----------------------------------------------------------------------------
+option(PORT_BUILD_TESTS "Build the SDK-free test suites and register them with CTest" ON)
+if(PORT_BUILD_TESTS)
+    enable_testing()
+    set(_src "${CMAKE_CURRENT_SOURCE_DIR}/source")
+    set(_tst "${CMAKE_CURRENT_SOURCE_DIR}/tests")
+    add_executable(${PLUGIN_NAME}DspTests    "${_tst}/DspTests.cpp"    "${_src}/WornVinylDsp.cpp")
+    add_executable(${PLUGIN_NAME}LayoutTests "${_tst}/LayoutTests.cpp" "${_src}/WornVinylDsp.cpp")
+    add_executable(${PLUGIN_NAME}ParamsTests "${_tst}/ParamsTests.cpp" "${_src}/WornVinylParams.cpp"
+                                             "${_src}/WornVinylDsp.cpp")
+    target_include_directories(${PLUGIN_NAME}ParamsTests PRIVATE "${VST3_SDK_ROOT}")
+    foreach(_t Dsp Layout Params)
+        set(_target ${PLUGIN_NAME}${_t}Tests)
+        target_include_directories(${_target} PRIVATE "${_src}")
+        set_target_properties(${_target} PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON
+                                                    FOLDER "Tests")
+        if(MSVC)
+            # /utf-8: the sources are UTF-8 (comments); without it MSVC reads
+            # them in the PC's code page. /bigobj: no cost, and saves C1128
+            # if a suite ever outgrows the default section count.
+            target_compile_options(${_target} PRIVATE /utf-8 /bigobj $<$<CONFIG:Debug>:/Od>)
+            target_compile_definitions(${_target} PRIVATE NOMINMAX _CRT_SECURE_NO_WARNINGS)
+        endif()
+        add_test(NAME ${_t} COMMAND ${_target})
+    endforeach()
+endif()
+
 # Only build what this plug-in needs.
 set(SMTG_ENABLE_VST3_HOSTING_EXAMPLES 0 CACHE BOOL "" FORCE)
 set(SMTG_ENABLE_VST3_PLUGIN_EXAMPLES  0 CACHE BOOL "" FORCE)
 set(SMTG_ENABLE_VSTGUI_SUPPORT        1 CACHE BOOL "" FORCE)
-set(SMTG_CREATE_PLUGIN_LINK           1 CACHE BOOL "" FORCE)
+# The post-build link into the system VST3 folder. On Windows that folder is
+# C:\Program Files\Common Files\VST3, and making the link needs admin rights -
+# a normal build fails at the very end. Off there: install by copying the
+# .vst3 folder (PORTING-NOTES.md, Windows).
+if(WIN32)
+    set(SMTG_CREATE_PLUGIN_LINK 0 CACHE BOOL "" FORCE)
+else()
+    set(SMTG_CREATE_PLUGIN_LINK 1 CACHE BOOL "" FORCE)
+endif()
 
 set(SMTG_VSTGUI_ROOT "${VST3_SDK_ROOT}")
 
@@ -447,6 +521,10 @@ if(SMTG_MAC)
 elseif(SMTG_WIN)
     if(MSVC)
         set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT ${PLUGIN_NAME})
+        # /utf-8: the sources are UTF-8. NOMINMAX: the editor includes
+        # <windows.h>, whose min/max macros break std::min / std::max.
+        target_compile_options(${PLUGIN_NAME} PRIVATE /utf-8)
+        target_compile_definitions(${PLUGIN_NAME} PRIVATE NOMINMAX)
     endif()
 endif(SMTG_MAC)
 

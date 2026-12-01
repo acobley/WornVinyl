@@ -29,6 +29,7 @@
 #include "SciFiLettering.h"
 #include "WornVinylLayout.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -83,13 +84,18 @@ inline bool isAudioUnit (const Info& info)
 /** The bundle the binary is in: .../WornVinyl.vst3/Contents/MacOS/WornVinyl ->
     .../WornVinyl.vst3. Under the Audio Unit wrapper the VST3 sits inside the
     .component (Contents/Resources/plugin.vst3), and the .component is what
-    was installed, so that is what is named. Anything else comes back whole. */
+    was installed, so that is what is named. Anything else comes back whole.
+    Windows: ...\WornVinyl.vst3\Contents\x86_64-win\WornVinyl.vst3 - the DLL
+    has the bundle's name, so the bundle is the FIRST ".vst3" followed by a
+    separator of either kind, never the end of the path. */
 inline std::string bundlePath (const std::string& binary)
 {
 	for (const char* ext : { ".component", ".vst3" })
 	{
 		const std::string e (ext);
-		const auto at = binary.find (e + "/");
+		const auto slash = binary.find (e + "/");
+		const auto back = binary.find (e + "\\");
+		const auto at = std::min (slash, back);
 		if (at != std::string::npos)
 			return binary.substr (0, at + e.size ());
 		if (binary.size () >= e.size () && binary.compare (binary.size () - e.size (), e.size (), e) == 0)
@@ -115,18 +121,18 @@ inline double textWidth (const std::string& s)
 	return Lettering::width (s, Layout::kTextAboutValue);
 }
 
-/** Wrap a path to `width`, breaking after a '/', or anywhere in a single
+/** Wrap a path to `width`, breaking after a '/' (or '\\'), or anywhere in a single
     piece too long for a line. More than maxLines and the START is dropped
     for "..." - the end of a path, the bundle's name, is what matters. */
 inline std::vector<std::string> wrapPath (const std::string& path, double width, int maxLines)
 {
-	// the pieces: each runs up to and including a '/'
+	// the pieces: each runs up to and including a '/' (or a Windows '\\')
 	std::vector<std::string> pieces;
 	std::string cur;
 	for (char c : path)
 	{
 		cur += c;
-		if (c == '/')
+		if (c == '/' || c == '\\')
 		{
 			pieces.push_back (cur);
 			cur.clear ();

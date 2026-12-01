@@ -1,0 +1,14 @@
+# Line endings: LF in the repository, whatever machine commits.
+# Without this, Git on Windows can check setup-xcode.sh out with CRLF, and
+# if that is committed back the script breaks on the Mac.
+* text=auto
+*.sh   text eol=lf
+*.py   text eol=lf
+*.bat  text eol=crlf
+*.cmd  text eol=crlf
+*.png  binary
+*.bmp  binary
+*.ico  binary
+*.wav  binary
+*.pkg  binary
+*.zip  binary

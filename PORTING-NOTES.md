@@ -339,3 +339,75 @@ Notary profile: `project6-notary`, the one all the plug-ins share.
 
 In-tree (`external/`, git-ignored), the default: this plug-in may ship on
 its own, so it should not depend on another project's checkout.
+
+## 10. Windows (1 Dec 2026, branch `WindowsBuild`)
+
+One codebase, one `main`: the Windows VST3 is built from exactly the sources
+the Mac builds, with the **same identity** (§2 — class UIDs, version), so a
+project saved on one platform opens with the plug-in on the other. No AU on
+Windows; everything AU and signing was already behind `APPLE` / `SMTG_MAC`.
+The editor already had its Windows branches (`GetModuleHandleExW` for the
+About box's path, `GetModuleFileNameW` for the host name); the
+`RTLD_NODELETE` pin in the entry file is `SMTG_OS_MACOS` only.
+
+**Where it is built:** GitHub Actions (`.github/workflows/build.yml`), on
+every push to any branch and on pull requests: macOS and Windows, configure,
+build (the SDK validator runs as a post-build step on both), then `ctest`.
+The repository is public, so the runs cost nothing. The Mac job builds one
+architecture (`-DPORT_UNIVERSAL=OFF`) — it is a check; releases stay with
+`installer/build-release.sh`. The SDK checkout is cached, keyed on
+`PORT_SDK_TAG`.
+
+**CMake choices, and why:**
+
+| Setting | Why |
+|---|---|
+| `SMTG_USE_STATIC_CRT ON` + `CMAKE_MSVC_RUNTIME_LIBRARY` MultiThreaded | /MT: no Visual C++ Redistributable needed. Without it a PC lacking the redistributable silently doesn't list the plug-in. Both set so the SDK and CMake agree and nothing links mixed runtimes |
+| `SMTG_CREATE_PLUGIN_LINK 0` on Windows (1 elsewhere) | the post-build link into `C:\Program Files\Common Files\VST3` needs admin rights and fails a normal build at the very end. Install by copying |
+| no `/arch:AVX2` or similar | MSVC's default x64 baseline runs on any 64-bit PC; the test PC may be old |
+| `/utf-8`, `NOMINMAX` on the plug-in | sources are UTF-8; the editor includes `<windows.h>` |
+| tests are CTest targets made **before** `smtg_enable_vst3_sdk()` | that call adds `-ffast-math` (Xcode) / `/fp:fast` (MSVC) to every later target, and the tests check NaN/Inf and exact equalities. Built as `run-tests.sh` builds them: plain C++17. `PORT_BUILD_TESTS=OFF` drops them |
+
+`setup-vs.bat` is the Windows `setup-xcode.sh` (configure into `build\`,
+`--open` opens the solution; no `-G`, so it takes the newest Visual Studio).
+`.gitattributes` keeps `*.sh` / `*.py` LF and `*.bat` CRLF whatever machine
+checks out.
+
+**Code changes for Windows (shared, tested on both):**
+- `AboutInfo.h` `bundlePath`: on Windows the DLL inside the bundle has the
+  bundle's own name (`...\WornVinyl.vst3\Contents\x86_64-win\WornVinyl.vst3`),
+  and only `/` was recognised, so the About box would have shown the whole
+  DLL path. Now the first `.vst3` followed by `/` **or** `\` is the bundle;
+  `wrapPath` breaks after either. Two new LayoutTests checks.
+- `DenormalGuard.h`: under MSVC the compiler barrier around `_mm_setcsr`
+  was empty (GCC/Clang `asm` only); now `_ReadWriteBarrier ()`.
+
+**Output:** `build\VST3\Release\WornVinyl.vst3` — a FOLDER; the DLL is
+`Contents\x86_64-win\WornVinyl.vst3`. (Confirm the path from the first CI
+log.) CI uploads it as the artifact **WornVinyl-windows-vst3** (kept 90
+days).
+
+**Installing on the test PC** (64-bit Windows 10/11; no compiler needed):
+1. GitHub > Actions > the run > Artifacts > `WornVinyl-windows-vst3` (a zip).
+2. If Windows blocked it: right-click the zip > Properties > **Unblock**.
+3. Unzip; copy the whole `WornVinyl.vst3` **folder** to
+   `C:\Program Files\Common Files\VST3` (not just the DLL inside it).
+4. Rescan in the DAW (Reaper is light on an old PC; Cakewalk to compare).
+
+Test there: loads and scans; editor opens, scales (DPI) and closes cleanly;
+automation; save/reopen; a **Mac-saved** project brings the plug-in and its
+settings back; CPU use. An ASIO interface avoids false clicks from the
+built-in sound card. With no compiler on the PC, a crash is diagnosed from
+the DAW's crash report.
+
+**Verified from the VM (1 Dec 2026):** `tools/run-tests.sh` — DSP 228,
+Layout 1168, Params 156, 0 failed; every `.cpp` compiles with
+`g++ -std=c++17 -Wvla` against SDK 3.8.1 and every `WornVinyl::` symbol is
+defined; the test block of CMakeLists.txt configured with CMake 4.5, built,
+and `ctest` passed 3/3; the workflow YAML parses. **MSVC itself has not
+compiled this yet** — the first Actions run is that check. Merge to `main`
+only when both jobs are green.
+
+**Releases:** attach the Windows zip to the same GitHub Release and version
+as the Mac `.pkg`. A Windows installer (Inno Setup) and Windows code signing
+are later, separate steps.
