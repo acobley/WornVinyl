@@ -87,6 +87,15 @@ project(${PLUGIN_NAME}
     DESCRIPTION "${PLUGIN_DESCRIPTION}"
 )
 
+# Objective-C++ at the TOP level, on the Mac. VSTGUI calls
+# enable_language(OBJCXX) only inside the SDK's own directory scope, but its
+# .mm sources reach targets made here (the plug-in links vstgui_support).
+# The Xcode generator never notices; Makefiles and Ninja - what CI uses - stop
+# at generate time with "Missing variable is: CMAKE_OBJCXX_COMPILE_OBJECT".
+if(APPLE)
+    enable_language(OBJC OBJCXX)
+endif()
+
 #-----------------------------------------------------------------------------
 # Locate (or fetch) the VST3 SDK
 #-----------------------------------------------------------------------------

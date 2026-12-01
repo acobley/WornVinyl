@@ -365,6 +365,7 @@ architecture (`-DPORT_UNIVERSAL=OFF`) — it is a check; releases stay with
 | `SMTG_USE_STATIC_CRT ON` + `CMAKE_MSVC_RUNTIME_LIBRARY` MultiThreaded | /MT: no Visual C++ Redistributable needed. Without it a PC lacking the redistributable silently doesn't list the plug-in. Both set so the SDK and CMake agree and nothing links mixed runtimes |
 | `SMTG_CREATE_PLUGIN_LINK 0` on Windows (1 elsewhere) | the post-build link into `C:\Program Files\Common Files\VST3` needs admin rights and fails a normal build at the very end. Install by copying |
 | no `/arch:AVX2` or similar | MSVC's default x64 baseline runs on any 64-bit PC; the test PC may be old |
+| `enable_language(OBJC OBJCXX)` at the top level on Apple | VSTGUI enables Objective-C++ only in the SDK's directory scope; its `.mm` sources reach our targets, so a Makefile/Ninja build (CI's) fails to generate with "Missing variable CMAKE_OBJCXX_COMPILE_OBJECT". Xcode never shows it (first CI run, 1 Dec 2026) |
 | `/utf-8`, `NOMINMAX` on the plug-in | sources are UTF-8; the editor includes `<windows.h>` |
 | tests are CTest targets made **before** `smtg_enable_vst3_sdk()` | that call adds `-ffast-math` (Xcode) / `/fp:fast` (MSVC) to every later target, and the tests check NaN/Inf and exact equalities. Built as `run-tests.sh` builds them: plain C++17. `PORT_BUILD_TESTS=OFF` drops them |
 
