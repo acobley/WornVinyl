@@ -351,11 +351,13 @@ About box's path, `GetModuleFileNameW` for the host name); the
 `RTLD_NODELETE` pin in the entry file is `SMTG_OS_MACOS` only.
 
 **Where it is built:** GitHub Actions (`.github/workflows/build.yml`), on
-every push to any branch and on pull requests: macOS and Windows, configure,
-build (the SDK validator runs as a post-build step on both), then `ctest`.
-The repository is public, so the runs cost nothing. The Mac job builds one
-architecture (`-DPORT_UNIVERSAL=OFF`) — it is a check; releases stay with
-`installer/build-release.sh`. The SDK checkout is cached, keyed on
+every push to any branch and on pull requests: **Windows only** — configure,
+build (the SDK validator runs as a post-build step), then `ctest`. The
+repository is public, so the runs cost nothing. There was a macOS job too
+(one architecture, `-DPORT_UNIVERSAL=OFF`; green on 1 Dec 2026), removed on
+3 Dec 2026 because GitHub's Mac runners kept the runs queued for long
+stretches; the Mac is built and tested locally, as before. The workflow's
+header says how to add it back. The SDK checkout is cached, keyed on
 `PORT_SDK_TAG`.
 
 **CMake choices, and why:**

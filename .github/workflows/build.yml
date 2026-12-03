@@ -1,10 +1,14 @@
-# Builds and tests Worn Vinyl on macOS and Windows on every push, and keeps
+# Builds and tests Worn Vinyl on WINDOWS on every push, and keeps
 # the Windows plug-in and its installer as downloadable artifacts (Actions >
 # the run > Artifacts > WornVinyl-windows-vst3 / -windows-installer).
 # See PORTING-NOTES.md, "Windows".
 #
-# The repository is public, so these runs cost nothing. Mac releases are NOT
-# made here: signing and notarisation stay on the Mac (installer/).
+# Windows only, deliberately (3 Dec 2026): GitHub's macOS runners often sat
+# queued for a long time, and the Mac is built, tested, signed and notarised
+# locally anyway (setup-xcode.sh, tools/run-tests.sh, installer/). To bring a
+# Mac check back, add a matrix entry with os: macos-latest and configure:
+# -DCMAKE_BUILD_TYPE=Release -DPORT_UNIVERSAL=OFF (it built green on
+# 1 Dec 2026). The repository is public, so these runs cost nothing.
 name: Build
 
 on:
@@ -21,11 +25,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: macOS
-            os: macos-latest
-            # One architecture: CI is a check, not a release. Universal
-            # builds (the default) come from installer/build-release.sh.
-            configure: -DCMAKE_BUILD_TYPE=Release -DPORT_UNIVERSAL=OFF
           - name: Windows
             os: windows-latest
             configure: -A x64
