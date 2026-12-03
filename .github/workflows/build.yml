@@ -30,10 +30,6 @@ jobs:
             os: windows-latest
             configure: -A x64
     runs-on: ${{ matrix.os }}
-    env:
-      # A step's own env is not visible to its `if:`, so whether the signing
-      # secret exists is decided here, once, for the whole job.
-      HAVE_WIN_CERT: ${{ secrets.WIN_CERT_PFX_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -60,8 +56,27 @@ jobs:
       # (Settings > Secrets and variables > Actions): WIN_CERT_PFX_BASE64 and
       # WIN_CERT_PASSWORD. Without them - a fork, or before they are set -
       # everything is still built, just unsigned. PORTING-NOTES.md, Windows.
+      # Is there a certificate? Decided by a step, not an expression, so the
+      # answer is printed in the log (and a secret can't be read in `if:`).
+      - name: Check for signing certificate
+        if: runner.os == 'Windows'
+        id: cert
+        shell: bash
+        env:
+          CERT: ${{ secrets.WIN_CERT_PFX_BASE64 }}
+          PASS: ${{ secrets.WIN_CERT_PASSWORD }}
+        run: |
+          if [ -n "$CERT" ] && [ -n "$PASS" ]; then
+            echo "have=true" >> "$GITHUB_OUTPUT"
+            echo "Signing certificate found (${#CERT} base64 characters): files will be signed."
+          else
+            echo "have=false" >> "$GITHUB_OUTPUT"
+            echo "No signing certificate (WIN_CERT_PFX_BASE64 empty: $([ -z "$CERT" ] && echo yes || echo no);" \
+                 "WIN_CERT_PASSWORD empty: $([ -z "$PASS" ] && echo yes || echo no)): building UNSIGNED."
+          fi
+
       - name: Sign Windows plug-in
-        if: runner.os == 'Windows' && env.HAVE_WIN_CERT == 'true'
+        if: runner.os == 'Windows' && steps.cert.outputs.have == 'true'
         shell: pwsh
         env:
           WIN_CERT_PFX_BASE64: ${{ secrets.WIN_CERT_PFX_BASE64 }}
@@ -96,7 +111,7 @@ jobs:
           "setup=$setup" >> $env:GITHUB_OUTPUT
 
       - name: Sign Windows installer
-        if: runner.os == 'Windows' && env.HAVE_WIN_CERT == 'true'
+        if: runner.os == 'Windows' && steps.cert.outputs.have == 'true'
         shell: pwsh
         env:
           WIN_CERT_PFX_BASE64: ${{ secrets.WIN_CERT_PFX_BASE64 }}
