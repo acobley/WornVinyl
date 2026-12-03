@@ -409,6 +409,45 @@ and `ctest` passed 3/3; the workflow YAML parses. **MSVC itself has not
 compiled this yet** — the first Actions run is that check. Merge to `main`
 only when both jobs are green.
 
+**Installer (3 Dec 2026).** `installer/windows/WornVinyl.iss` (Inno Setup 6)
+is built by the Windows job after the plug-in: artifact
+**WornVinyl-windows-installer**, `WornVinyl-<version>-windows-setup.exe`,
+version read from `PLUGIN_VERSION`. It installs the whole `WornVinyl.vst3`
+folder into `C:\Program Files\Common Files\VST3` (fixed, no directory page),
+clears an older copy first, needs admin, x64 Windows 10+, shows the GPL, and
+adds an uninstaller. Its **AppId `{D96D8A01-BAE5-46B3-872A-217074137313}` is
+permanent** - change it and an upgrade installs beside the old version.
+Inno Setup comes from the runner image or Chocolatey.
+
+**Signing: self-signed.** `installer/windows/sign.ps1` signs the plug-in DLL
+(before the vst3 artifact is uploaded) and the setup .exe, SHA-256 with a
+DigiCert timestamp, when the repository secrets `WIN_CERT_PFX_BASE64` and
+`WIN_CERT_PASSWORD` exist; without them everything builds unsigned. What a
+self-signed certificate does and does not do: it shows the file is unchanged
+since signing, and on a PC where the certificate has been imported into
+*Trusted Root* and *Trusted Publishers* the UAC prompt names "AE Cobley".
+Everywhere else Windows still says "Unknown publisher" and SmartScreen still
+warns. Removing that needs a certificate from a trusted authority (or
+Microsoft's Trusted Signing service). The uninstaller inside setup is not
+signed (Inno only signs it through its own SignTool hook).
+
+Making the certificate, once, on the Mac (keep the files OUT of the repo -
+`.gitignore` blocks `*.key *.crt *.pem *.pfx *.p12 *.cer` anyway):
+
+```sh
+openssl req -x509 -newkey rsa:3072 -sha256 -days 1825 -nodes \
+    -keyout wv-codesign.key -out wv-codesign.crt \
+    -subj "/CN=AE Cobley/O=AE Cobley" \
+    -addext "keyUsage=critical,digitalSignature" -addext "extendedKeyUsage=codeSigning"
+openssl pkcs12 -export -inkey wv-codesign.key -in wv-codesign.crt -out wv-codesign.pfx
+base64 -i wv-codesign.pfx | gh secret set WIN_CERT_PFX_BASE64
+gh secret set WIN_CERT_PASSWORD          # the export password, typed at the prompt
+```
+
+`wv-codesign.crt` is the public half: double-click it on the test PC and
+install it into Trusted Root and Trusted Publishers to see the publisher
+named.
+
 **Releases:** attach the Windows zip to the same GitHub Release and version
 as the Mac `.pkg`. A Windows installer (Inno Setup) and Windows code signing
 are later, separate steps.

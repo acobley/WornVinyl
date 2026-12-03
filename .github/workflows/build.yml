@@ -1,6 +1,7 @@
 # Builds and tests Worn Vinyl on macOS and Windows on every push, and keeps
-# the Windows plug-in as a downloadable artifact (Actions > the run >
-# Artifacts > WornVinyl-windows-vst3). See PORTING-NOTES.md, "Windows".
+# the Windows plug-in and its installer as downloadable artifacts (Actions >
+# the run > Artifacts > WornVinyl-windows-vst3 / -windows-installer).
+# See PORTING-NOTES.md, "Windows".
 #
 # The repository is public, so these runs cost nothing. Mac releases are NOT
 # made here: signing and notarisation stay on the Mac (installer/).
@@ -29,6 +30,10 @@ jobs:
             os: windows-latest
             configure: -A x64
     runs-on: ${{ matrix.os }}
+    env:
+      # A step's own env is not visible to its `if:`, so whether the signing
+      # secret exists is decided here, once, for the whole job.
+      HAVE_WIN_CERT: ${{ secrets.WIN_CERT_PFX_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -50,10 +55,58 @@ jobs:
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
 
+      # ---- Windows: sign, package, installer --------------------------------
+      # Signing uses a SELF-SIGNED certificate kept in two repository secrets
+      # (Settings > Secrets and variables > Actions): WIN_CERT_PFX_BASE64 and
+      # WIN_CERT_PASSWORD. Without them - a fork, or before they are set -
+      # everything is still built, just unsigned. PORTING-NOTES.md, Windows.
+      - name: Sign Windows plug-in
+        if: runner.os == 'Windows' && env.HAVE_WIN_CERT == 'true'
+        shell: pwsh
+        env:
+          WIN_CERT_PFX_BASE64: ${{ secrets.WIN_CERT_PFX_BASE64 }}
+          WIN_CERT_PASSWORD: ${{ secrets.WIN_CERT_PASSWORD }}
+        run: installer/windows/sign.ps1 (Get-ChildItem build/VST3/Release/*.vst3/Contents/x86_64-win/*.vst3).FullName
+
       - name: Upload Windows plug-in
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v4
         with:
           name: ${{ github.event.repository.name }}-windows-vst3
           path: build/VST3/Release/*.vst3
+          if-no-files-found: error
+
+      - name: Build Windows installer
+        if: runner.os == 'Windows'
+        id: installer
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path CMakeLists.txt -Pattern '^set\(PLUGIN_VERSION\s+"([^"]+)"').Matches[0].Groups[1].Value
+          if (-not $version) { throw 'PLUGIN_VERSION not found in CMakeLists.txt' }
+          # Inno Setup 6: on the runner image, or from Chocolatey if not.
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress | Out-Null
+            if (-not (Test-Path $iscc)) { throw 'Inno Setup could not be installed' }
+          }
+          & $iscc /Qp "/DAppVersion=$version" installer/windows/WornVinyl.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
+          $setup = "build/installer/WornVinyl-$version-windows-setup.exe"
+          if (-not (Test-Path $setup)) { throw "no installer at $setup" }
+          "setup=$setup" >> $env:GITHUB_OUTPUT
+
+      - name: Sign Windows installer
+        if: runner.os == 'Windows' && env.HAVE_WIN_CERT == 'true'
+        shell: pwsh
+        env:
+          WIN_CERT_PFX_BASE64: ${{ secrets.WIN_CERT_PFX_BASE64 }}
+          WIN_CERT_PASSWORD: ${{ secrets.WIN_CERT_PASSWORD }}
+        run: installer/windows/sign.ps1 ${{ steps.installer.outputs.setup }}
+
+      - name: Upload Windows installer
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ github.event.repository.name }}-windows-installer
+          path: ${{ steps.installer.outputs.setup }}
           if-no-files-found: error

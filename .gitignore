@@ -15,3 +15,6 @@ installer/.built-from
 *.pfx
 *.p8
 AuthKey_*
+*.key
+*.crt
+*.pem
