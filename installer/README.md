@@ -16,7 +16,7 @@ Everything below is what the release sequence *means*; these run it.
 installer/build-release.sh              # tests, clean universal build, checks, ONE signed pkg
 installer/verify-install.sh             # after installing it on this Mac
 installer/publish-release.sh --dry-run  # every check, nothing pushed
-installer/publish-release.sh            # checksum, push, tag the build commit, GitHub Release
+installer/publish-release.sh            # checksum, push, wait for the Windows build, tag the build commit, GitHub Release
 ```
 
 They are the same two files in every AE Cobley plug-in; the name comes from
@@ -42,6 +42,19 @@ login — checked before anything is pushed. It writes the stapled package's
 SHA-256 into the notes' `SHA-256: <paste from: …>` line, commits that, pushes,
 and tags **the commit the package was built from**, not HEAD. `--remote <name>`
 pushes somewhere other than origin.
+
+**Windows goes in the same release (4 Dec 2026).** After the push, the script
+waits for the GitHub Actions run of the pushed commit (`build.yml`, typically
+10-20 minutes), downloads its `<NAME>-windows-vst3` and `<NAME>-windows-installer`
+artifacts, checks the DLL is inside the bundle and the installer is named for
+this version, zips the bundle as `<NAME>-<version>-windows-vst3.zip`, and
+attaches both files beside the `.pkg`, with their SHA-256s in the release text.
+It refuses, before pushing, any commit after the build commit that changes
+more than the notes (Windows would then be built from other sources). The tag
+is pushed only once the Windows files are in hand: a failed or missing
+Windows build leaves no tag and no release, so publishing can be run again
+once it is fixed (a fix that changes sources means a new version).
+`installer/test-publish.sh` stubs `gh`'s run commands to test each refusal.
 
 Both scripts' refusals are stub-tested, on Linux or a Mac, by
 `installer/test-build-release.sh` and `installer/test-publish.sh`, which the

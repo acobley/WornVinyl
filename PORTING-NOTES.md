@@ -336,7 +336,7 @@ auval -v aufx WVnl AECo
 installer/build-release.sh              # tests, clean universal build, checks, ONE signed, notarised pkg
 installer/verify-install.sh             # after installing it (on a Mac that never had the build tree)
 installer/publish-release.sh --dry-run  # every check, nothing pushed
-installer/publish-release.sh            # checksum into the notes, push, tag the BUILD commit, GitHub Release
+installer/publish-release.sh            # checksum into the notes, push, wait for the Windows build, tag the BUILD commit, GitHub Release (.pkg + Windows zip + installer)
 ```
 
 `installer/README.md` is the walkthrough (certificates, notary profile, the
@@ -348,7 +348,7 @@ the section 7(e) name term, the third-party licences and the credits;
 component is dropped (the distribution trimmed of both was checked
 well-formed with exactly the VST3 and AU pkg-refs). `tools/check-versions.py`
 came with it. `tools/run-tests.sh` now also runs it and the release scripts'
-stubbed refusals (22 + 18 cases). `installer/release-notes-1.0.0.0.md` is
+stubbed refusals (22 + 28 cases). `installer/release-notes-1.0.0.0.md` is
 drafted, with the SHA-256 placeholder `publish-release.sh` fills in.
 Notary profile: `project6-notary`, the one all the plug-ins share.
 
@@ -467,6 +467,11 @@ gh secret set WIN_CERT_PASSWORD          # the export password, typed at the pro
 install it into Trusted Root and Trusted Publishers to see the publisher
 named.
 
-**Releases:** attach the Windows zip to the same GitHub Release and version
-as the Mac `.pkg`. A Windows installer (Inno Setup) and Windows code signing
-are later, separate steps.
+**Releases (4 Dec 2026, from 1.1.1.0):** one release for both systems.
+`publish-release.sh` pushes, waits for the Actions run of the pushed commit,
+downloads the two Windows artifacts, checks them (DLL inside the bundle; the
+installer named for this version), and attaches `WornVinyl-<v>-windows-vst3.zip`
+and `WornVinyl-<v>-windows-setup.exe` beside the `.pkg`, with their SHA-256s
+in the release text. The tag goes on only after the Windows files are in
+hand. See `installer/README.md`. Before this, Windows builds were released
+separately as `windows-v*` tags.

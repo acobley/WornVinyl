@@ -1,10 +1,14 @@
 # Worn Vinyl 1.1.1.0
 
 Your track played back off a worn record. A stereo effect for macOS, as a
-**VST3** and an **Audio Unit**. Free software under the GNU GPL, version 3 or
-later.
+**VST3** and an **Audio Unit**, and for Windows as a **VST3**. Free software
+under the GNU GPL, version 3 or later.
 
 ## What changed since 1.1.0.0
+
+- **Windows.** The first release with the Windows VST3 alongside the Mac
+  version: the same plug-in, the same version number, and projects open on
+  either system with their settings.
 
 - **Hosts that report the song position oddly: no more buzz, and the disc
   turns.** In Cakewalk Sonar, turning Dust up gave a steady buzz instead of
@@ -38,7 +42,7 @@ parameters were added or removed, and the sound in other hosts is the same.
 - **Mix** and **Output**, and a turntable screen showing the disc, its
   scratches and the needle.
 
-## Installing
+## Installing on a Mac
 
 Download `WornVinyl-1.1.1.0.pkg` and open it. The installer offers each format
 separately:
@@ -51,6 +55,25 @@ holds the old copy open. Signed with a Developer ID and notarised by Apple,
 so it installs without any Privacy & Security detour.
 
 Requires **macOS 12 or later**; runs natively on Apple silicon and Intel Macs.
+
+## Installing on Windows
+
+Download `WornVinyl-1.1.1.0-windows-setup.exe` and run it. It installs the
+plug-in into
+
+    C:\Program Files\Common Files\VST3\WornVinyl.vst3
+
+over any earlier copy, and adds an uninstaller (Settings > Apps). Quit your
+DAW first, then rescan plug-ins. The installer is not signed by a certificate
+Windows knows, so SmartScreen may say "Windows protected your PC": choose
+**More info**, then **Run anyway**.
+
+Or, without the installer: download `WornVinyl-1.1.1.0-windows-vst3.zip`,
+unzip it, and copy the whole `WornVinyl.vst3` **folder** (not just the file
+inside it) to `C:\Program Files\Common Files\VST3`. If Windows blocked the
+download, right-click the zip > Properties > **Unblock** before unzipping.
+
+Requires **64-bit Windows 10 or 11**. No Visual C++ runtime needed.
 
 ## Things that will look like bugs and are not
 
@@ -78,7 +101,8 @@ Requires **macOS 12 or later**; runs natively on Apple silicon and Intel Macs.
 
 ## Uninstalling
 
-A `.pkg` never will, so:
+On Windows, from Settings > Apps (or delete the `WornVinyl.vst3` folder if you
+copied it in by hand). On the Mac a `.pkg` never will, so:
 
 ```sh
 sudo rm -rf /Library/Audio/Plug-Ins/VST3/WornVinyl.vst3
@@ -86,6 +110,9 @@ sudo rm -rf /Library/Audio/Plug-Ins/Components/WornVinyl.component
 ```
 
 ## Checksum
+
+The Mac package (the Windows files' checksums follow, from the build that
+made them):
 
 ```
 SHA-256: <paste from: shasum -a 256 installer/WornVinyl-1.1.1.0.pkg>
