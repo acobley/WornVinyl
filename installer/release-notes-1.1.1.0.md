@@ -115,7 +115,7 @@ The Mac package (the Windows files' checksums follow, from the build that
 made them):
 
 ```
-SHA-256: <paste from: shasum -a 256 installer/WornVinyl-1.1.1.0.pkg>
+SHA-256: 064bf7441426d2a58137b6df61be23fa9b6ff58c9525a8c894e203722fd5289f
 ```
 
 ---
