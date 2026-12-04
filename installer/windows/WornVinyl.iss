@@ -5,7 +5,7 @@
 ; plug-in, and signed there when the certificate secrets are set. By hand, on
 ; a PC with Inno Setup 6, after a Release build:
 ;
-;   iscc /DAppVersion=1.1.0.0 installer\windows\WornVinyl.iss
+;   iscc /DAppVersion=1.1.1.0 installer\windows\WornVinyl.iss
 ;
 ; Installs the whole WornVinyl.vst3 FOLDER into the system VST3 folder
 ; (C:\Program Files\Common Files\VST3), which every Windows VST3 host scans.
