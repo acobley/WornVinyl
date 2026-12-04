@@ -160,6 +160,20 @@ the same passage gets the same scratches every time (tested bit-identical
 across different histories, and across a loop). A host with no
 ProcessContext: always turning, as before.
 
+**Hosts whose song position can't be followed (4 Dec 2026).** Cakewalk
+Sonar on Windows: the turntable stood still and Dust gave a buzz, not
+crackle. Its bounce showed why: the surface repeated every **441 samples**
+(its 10 ms block) to −62 dB - a 100 Hz buzz. The jump test was
+`projectSample != mNextSample`, exact; Sonar's position does not move on by
+the block, so every block "jumped": the disc was set back to the same angle
+and the crackle re-seeded from the same position each time. Now a jump is
+the position more than a block + 64 samples from where it should be, and a
+second jump within 0.25 s of the last sync means the host is not followed
+until the next start - the record runs on its own clock. `testOddHosts`
+(441-sample blocks: a frozen position, +512 a block, moving every 4th
+block, noise) checks no block repeats the last and the disc turns; the old
+rule fails it exactly as Sonar did (frozen: −300 dB, disc 0.000 turn).
+
 ## 5a. The speaker (24 Nov 2026)
 
 Last in the wet chain, so the music **and** the surface come out of it (a
@@ -260,7 +274,7 @@ needle is stuck. Era label colours are generic period colours, no company's.
 ## 8. Verification (VM, 10 Nov 2026)
 
 ```sh
-tools/run-tests.sh                       # DSP 223, Layout 1104, Params 156 — 0 failed (24 Nov 2026)
+tools/run-tests.sh                       # DSP 239, Layout 1168, Params 156 — 0 failed (4 Dec 2026)
 SDK=external/vst3sdk   # (in the VM: a clean 3.8.1_build_84 clone)
 for f in source/*.cpp; do
   g++ -c -std=c++17 -DLINUX=1 -DRELEASE=1 -I$SDK -I$SDK/vstgui4 -Isource -o /tmp/$(basename $f .cpp).o $f

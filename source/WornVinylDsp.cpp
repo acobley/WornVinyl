@@ -750,6 +750,9 @@ void Dsp::reset ()
 	mTheta = 0.0;
 	mSynced = false;
 	mNextSample = 0;
+	mSinceSync = 0;
+	mSongTrusted = true;
+	mLastFrames = 0;
 	mDriftPhase = 0.0;
 	mFlutterPhase1 = 0.0;
 	mFlutterPhase2 = 0.37;
@@ -831,16 +834,40 @@ void Dsp::setOutputDb (double db)
 void Dsp::setTransport (bool known, bool playing, int64_t projectSample, int frames)
 {
 	const bool turning = ! known || playing;
+	const int n = frames > 0 ? frames : 0;
 	if (known && playing)
 	{
-		// A start, or the song jumped (a loop, a locate): the disc follows.
-		if (! mSynced || projectSample != mNextSample)
+		if (! mSynced)
+		{
+			// A start: the disc follows the song, and the host is trusted again.
+			mSongTrusted = true;
 			syncToSong (projectSample);
+			mSinceSync = 0;
+		}
+		else if (mSongTrusted)
+		{
+			// The song jumped (a loop, a locate): the disc follows. Within a
+			// block of where it should be is no jump (see the header).
+			const int64_t err = projectSample - mNextSample;
+			const int64_t slack = static_cast<int64_t> (mLastFrames) + 64;
+			if (err > slack || err < -slack)
+			{
+				if (static_cast<double> (mSinceSync) < kMinPassageSec * mFs)
+					mSongTrusted = false;     // jumping again already: a host to ignore
+				else
+				{
+					syncToSong (projectSample);
+					mSinceSync = 0;
+				}
+			}
+		}
 		mSynced = true;
-		mNextSample = projectSample + (frames > 0 ? frames : 0);
+		mNextSample = projectSample + n;
+		mSinceSync += n;
 	}
 	else
 		mSynced = false;
+	mLastFrames = n;
 	mTurning = turning;
 	mSurface.target = turning ? 1.0 : 0.0;
 }

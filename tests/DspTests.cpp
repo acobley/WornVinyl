@@ -953,6 +953,89 @@ static void testTransport ()
 }
 
 //------------------------------------------------------------------------
+/** Hosts whose song position cannot be followed (Cakewalk Sonar, Dec 2026:
+    the crackle buzzed at the block rate and the turntable stood still). */
+static void testOddHosts ()
+{
+	std::printf ("odd hosts: a song position that does not move on with the blocks\n");
+	const double fs = 44100;
+	const int block = 441;                       // Sonar's bounce: 10 ms
+	const size_t len = static_cast<size_t> (fs * 2);
+
+	// `next` gives the position the host reports for each block.
+	auto run = [&] (const char* name, auto next) {
+		Dsp d;
+		d.setSampleRate (fs);
+		d.setEra (kEra1920);
+		d.setPlayer (kPlayerModern);
+		d.setDustPct (100); d.setScratchesPct (0); d.setWowPct (0); d.setFlutterPct (0); d.setWarpPct (0);
+		d.snapParameters ();
+		std::vector<float> in (len, 0.0f), l (len), r (len);
+		int64_t pos = 1000000;
+		double angleAt1s = 0.0;
+		for (size_t i = 0, k = 0; i < len; i += block, ++k)
+		{
+			if (i >= static_cast<size_t> (fs) && angleAt1s == 0.0)
+				angleAt1s = d.discAngle () + 1e-12;
+			d.setTransport (true, true, pos, block);
+			d.process (in.data () + i, in.data () + i, l.data () + i, r.data () + i, block);
+			pos = next (pos, k);
+		}
+		// The second second: does each block repeat the one before?
+		double e = 0, diff = 0;
+		for (size_t i = static_cast<size_t> (fs); i + block < len; ++i)
+		{
+			e += double (l[i]) * l[i];
+			diff += double (l[i + block] - l[i]) * (l[i + block] - l[i]);
+		}
+		const double repDb = 10 * std::log10 (diff / (e + 1e-30) + 1e-30);
+		const double turned = std::fabs (d.discAngle () - (angleAt1s - 1e-12));
+		std::printf ("  %-28s block-to-block difference %+.1f dB, disc moved %.3f turn in 1 s\n", name, repDb, turned);
+		CHECK (repDb > -3.0, "%s: no block repeats the last (no buzz)", name);
+		CHECK (turned > 0.1, "%s: the turntable turns", name);
+		return d.discAngle ();
+	};
+
+	run ("a good host", [&] (int64_t p, size_t) { return p + block; });
+	run ("position never moves", [&] (int64_t p, size_t) { return p; });
+	run ("moves 512 a block, not 441", [&] (int64_t p, size_t) { return p + 512; });
+	run ("moves only every 4th block", [&] (int64_t p, size_t k) { return (k % 4 == 3) ? p + 4 * block : p; });
+	uint64_t x = 12345;
+	run ("position is noise", [&] (int64_t, size_t) {
+		x = x * 6364136223846793005ull + 1442695040888963407ull;
+		return static_cast<int64_t> ((x >> 20) % 100000000);
+	});
+
+	// A host found untrusted is trusted again at the next start: a loop then
+	// follows the song, exactly as in a fresh instance.
+	auto loopAfter = [&] (bool untrustedFirst) {
+		Dsp d;
+		d.setSampleRate (fs);
+		d.setDustPct (100);
+		d.snapParameters ();
+		std::vector<float> silence (static_cast<size_t> (fs), 0.0f), out, second;
+		std::vector<float> chunk (block, 0.0f), r (block);
+		int64_t pos = 0;
+		if (untrustedFirst)
+			for (int k = 0; k < 50; ++k)          // noise positions: untrusted
+			{
+				d.setTransport (true, true, (k * 7919) % 100000 * 1000, block);
+				d.process (chunk.data (), chunk.data (), chunk.data (), r.data (), block);
+			}
+		runTransport (d, silence, out, false, pos);   // stop
+		pos = 480000;
+		runTransport (d, silence, out, true, pos);    // play 1 s
+		pos = 480000;                                 // and loop
+		runTransport (d, silence, second, true, pos);
+		return second;
+	};
+	{
+		const auto fresh = loopAfter (false), after = loopAfter (true);
+		CHECK (fresh == after, "after a stop and start the host is followed again: a loop replays as in a fresh instance");
+	}
+}
+
+//------------------------------------------------------------------------
 static void testMonoAndDeterminism ()
 {
 	std::printf ("mono eras, determinism\n");
@@ -1180,6 +1263,7 @@ int main ()
 	testPlayer ();
 	testSpeaker ();
 	testTransport ();
+	testOddHosts ();
 	testMonoAndDeterminism ();
 	testSmoothingAndEdges ();
 	testDenormals ();

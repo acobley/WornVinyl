@@ -464,7 +464,17 @@ public:
 	    the same bounce.
 
 	    `known` false (a host that gives no ProcessContext): always
-	    turning, as if playing. */
+	    turning, as if playing.
+
+	    A JUMP is the position more than a block (+ 64) away from where the
+	    last block said it would be - not merely different. Cakewalk Sonar
+	    (Windows, Dec 2026) reports a position that does not move on by
+	    the block: the old exact test re-synced EVERY block, so the disc
+	    never turned and the same block of crackle repeated - a buzz at
+	    the block rate (100 Hz at 441-sample blocks, measured in its
+	    bounce). And a position that "jumps" again within kMinPassageSec
+	    of the last sync is no song a person plays: the host is not
+	    trusted until the next start, and the record runs on its own clock. */
 	void setTransport (bool known, bool playing, int64_t projectSample, int frames);
 
 	/** In place is fine: each sample is read before it is written. */
@@ -582,6 +592,10 @@ private:
 	bool mTurning = true;           // the transport: playing, or unknown
 	bool mSynced = false;           // set from the song position since the last start
 	int64_t mNextSample = 0;        // where the song should be at the next block
+	int64_t mSinceSync = 0;         // samples played since the disc last followed the song
+	int mLastFrames = 0;            // the last block's length
+	static constexpr double kMinPassageSec = 0.25;   // no real loop is shorter
+	bool mSongTrusted = true;       // false: this host's song position is not followed until the next start
 	Smooth mSurface;                // 0..1: the surface fades with the motor
 	double mDriftPhase = 0.0, mFlutterPhase1 = 0.0, mFlutterPhase2 = 0.0, mFlutterWobble = 0.0;
 	double mMinDelay = 1e9;
