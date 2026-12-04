@@ -173,6 +173,9 @@ until the next start - the record runs on its own clock. `testOddHosts`
 (441-sample blocks: a frozen position, +512 a block, moving every 4th
 block, noise) checks no block repeats the last and the disc turns; the old
 rule fails it exactly as Sonar did (frozen: −300 dB, disc 0.000 turn).
+Confirmed in hosts, 4 Dec 2026: crackle (no buzz) and a turning disc in
+Sonar, Cubase and Reaper on Windows, and SimpleDAW, Cubase and Reaper on
+the Mac.
 
 ## 5a. The speaker (24 Nov 2026)
 
